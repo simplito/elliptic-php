@@ -28,7 +28,7 @@ class MontCurve extends BaseCurve
         $x = $point->normalize()->x;
         $x2 = $x->redSqr();
         $rhs = $x2->redMul($x)->redAdd($x2->redMul($this->a))->redAdd($x);
-        $y = $rhs->redSqr();
+        $y = $rhs->redSqrt();
 
         return $y->redSqr()->cmp($rhs) ===0;
     }

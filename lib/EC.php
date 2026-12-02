@@ -77,9 +77,13 @@ class EC
         }
     }
 
-    private function _truncateToN($msg, $truncOnly = false)
+    // $bitLength is the length of the original input. A BN drops leading
+    // zero bytes, so its own byteLength() is too short for such input.
+    private function _truncateToN($msg, $truncOnly = false, $bitLength = null)
     {
-        $delta = intval(($msg->byteLength() * 8) - $this->n->bitLength());
+        if( $bitLength === null )
+            $bitLength = $msg->byteLength() * 8;
+        $delta = intval($bitLength - $this->n->bitLength());
         if( $delta > 0 ) {
             $msg = $msg->ushrn($delta);
         }
@@ -87,6 +91,17 @@ class EC
             return $msg;
 
         return $msg->sub($this->n);
+    }
+
+    // Bit length of a message given as hex string or byte array,
+    // null for a BN (its own length is used)
+    private static function _msgBitLength($msg)
+    {
+        if( is_string($msg) )
+            return ((strlen($msg) + 1) >> 1) * 8;
+        if( is_array($msg) )
+            return count($msg) * 8;
+        return null;
     }
 
     public function sign($msg, #[\SensitiveParameter]
@@ -99,7 +114,10 @@ class EC
         }
 
         $key = $this->keyFromPrivate($key, $enc);
-        $msg = $this->_truncateToN(new BN($msg, 16));
+        $msg = $this->_truncateToN(new BN($msg, 16), false, self::_msgBitLength($msg));
+        // A negative message would share its nonce with its absolute value
+        if( $msg->isNeg() )
+            throw new \Exception("Can not sign a negative message");
 
         // Zero-extend key to provide enough entropy
         $bytes = $this->n->byteLength();
@@ -109,6 +127,9 @@ class EC
         $nonce = $msg->toArray("be", $bytes);
 
         $kFunc = null;
+        // Bit length of the HMAC-DRBG output (RFC 6979 bits2int); a custom
+        // k function keeps the length of the value it returns
+        $kBitLength = null;
         if( isset($options["k"]) )
             $kFunc = $options["k"];
         else
@@ -125,6 +146,7 @@ class EC
             $kFunc = function($iter) use ($drbg, $bytes) {
                 return new BN($drbg->generate($bytes));
             };
+            $kBitLength = $bytes * 8;
         }
 
         // Number of bytes to generate
@@ -134,7 +156,7 @@ class EC
         for($iter = 0; true; $iter++)
         {
             $k = $kFunc($iter);
-            $k = $this->_truncateToN($k, true);
+            $k = $this->_truncateToN($k, true, $kBitLength);
 
             if( $k->cmpn(1) <= 0 || $k->cmp($ns1) >= 0 )
                 continue;
@@ -182,7 +204,9 @@ class EC
 
     public function verify($msg, $signature, $key, $enc = false)
     {
-        $msg = $this->_truncateToN(new BN($msg, 16));
+        $msg = $this->_truncateToN(new BN($msg, 16), false, self::_msgBitLength($msg));
+        if( $msg->isNeg() )
+            return false;
         $key = $this->keyFromPublic($key, $enc);
         $signature = new Signature($signature, "hex");
 

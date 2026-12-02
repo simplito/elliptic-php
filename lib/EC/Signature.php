@@ -37,21 +37,59 @@ class Signature
 
     }
 
+    // Reads a DER length; returns false for anything that is not the
+    // shortest (definite) encoding, or that runs past the end of $buf
     private static function getLength($buf, &$pos)
     {
+        if( !isset($buf[$pos]) )
+            return false;
         $initial = $buf[$pos++];
         if( !($initial & 0x80) )
             return $initial;
 
         $octetLen = $initial & 0xf;
+        // Indefinite length or overflow
+        if( $octetLen === 0 || $octetLen > 4 )
+            return false;
+        // Leading zero octets
+        if( !isset($buf[$pos]) || $buf[$pos] === 0x00 )
+            return false;
+
         $val = 0;
         for($i = 0; $i < $octetLen; $i++)
         {
+            if( !isset($buf[$pos]) )
+                return false;
             $val = $val << 8;
             $val = $val | $buf[$pos];
             $pos++;
         }
+        // Long form used for a length that fits the short form
+        if( $val <= 0x7f )
+            return false;
         return $val;
+    }
+
+    // Reads a DER INTEGER body of $len bytes; returns false unless it is a
+    // minimally encoded, non-negative integer
+    private static function getInteger($buf, &$pos, $len)
+    {
+        if( $len === false || $len === 0 || $pos + $len > count($buf) )
+            return false;
+        $int = array_slice($buf, $pos, $len);
+        $pos += $len;
+
+        // Negative number
+        if( $int[0] & 0x80 )
+            return false;
+        // Leading zero byte is only allowed before a byte with the high bit set
+        if( $int[0] === 0 )
+        {
+            if( $len === 1 || !($int[1] & 0x80) )
+                return false;
+            $int = array_slice($int, 1);
+        }
+        return $int;
     }
 
     private static function rmPadding(&$buf)
@@ -73,32 +111,31 @@ class Signature
         $dataLen = count($data);
         $place = 0;
 
-        if( $data[$place++] !== 0x30)
+        // Strict DER only: one encoding per signature
+        if( $dataLen < 1 || $data[$place++] !== 0x30)
             return false;
 
         $len = self::getLength($data, $place);
-        if( ($len + $place) !== $dataLen )
+        if( $len === false || ($len + $place) !== $dataLen )
             return false;
 
-        if( $data[$place++] !== 0x02 )
+        if( !isset($data[$place]) || $data[$place++] !== 0x02 )
             return false;
 
         $rlen = self::getLength($data, $place);
-        $r = array_slice($data, $place, $rlen);
-        $place += $rlen;
+        $r = self::getInteger($data, $place, $rlen);
+        if( $r === false )
+            return false;
 
-        if( $data[$place++] !== 0x02 )
+        if( !isset($data[$place]) || $data[$place++] !== 0x02 )
             return false;
 
         $slen = self::getLength($data, $place);
-        if( $dataLen !== $slen + $place )
+        if( $slen === false || $dataLen !== $slen + $place )
             return false;
-        $s = array_slice($data, $place, $slen);
-
-        if( $r[0] === 0 && ($r[1] & 0x80 ) )
-            $r = array_slice($r, 1);
-        if( $s[0] === 0 && ($s[1] & 0x80 ) )
-            $s = array_slice($s, 1);
+        $s = self::getInteger($data, $place, $slen);
+        if( $s === false )
+            return false;
 
         $this->r = new BN($r);
         $this->s = new BN($s);
