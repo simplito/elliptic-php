@@ -181,6 +181,34 @@ class ECDSATest extends \PHPUnit\Framework\TestCase {
     }
 
 
+    function ZeroAndPaddedSVector() {
+        $r = '6b8d2c81b11b2d699528dde488dbdf2f94293d0d33c32e347f255fa4a6c1f0a9';
+        return [
+            // s == 0 used to loop forever in toDER()
+            [$r, '0', '30250220' . $r . '020100'],
+            [$r, '1', '30250220' . $r . '020101'],
+            // high bit set: one 00 pad byte
+            [$r, '80', '30260220' . $r . '02020080'],
+        ];
+    }
+
+    /**
+     * @dataProvider ZeroAndPaddedSVector
+     */
+    public function test_toDER_should_terminate_and_encode_small_s($r, $s, $expected) {
+        // A warning inside toDER() means it read past the end of s; fail
+        // instead of looping (newer PHPUnit does not turn warnings into errors)
+        set_error_handler(function ($no, $msg, $file, $line) {
+            throw new \ErrorException($msg, 0, $no, $file, $line);
+        });
+        try {
+            $sig = new \Elliptic\EC\Signature(['r' => $r, 's' => $s]);
+            $this->assertEquals($expected, $sig->toDER('hex'));
+        } finally {
+            restore_error_handler();
+        }
+    }
+
     // TODO: Implement RFC6979 vectors test
 
 

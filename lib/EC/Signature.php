@@ -173,8 +173,9 @@ class Signature
         $r = self::rmPadding($r);
         $s = self::rmPadding($s);
 
-        while(!$s[0] && !($s[1] & 0x80))
-            array_slice($s, 1);
+        // Drop redundant leading zero bytes, but keep one byte: s == 0 is 00
+        while( count($s) > 1 && !$s[0] && !($s[1] & 0x80) )
+            $s = array_slice($s, 1);
 
         $arr = array(0x02);
         self::constructLength($arr, count($r));
