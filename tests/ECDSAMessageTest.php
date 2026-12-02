@@ -78,4 +78,24 @@ class ECDSAMessageTest extends \PHPUnit\Framework\TestCase {
         $this->assertTrue($key->verify($hash, $sig));
         $this->assertFalse($key->verify("-" . $hash, $sig));
     }
+
+    // BN accepts a "0x" prefix, it is not a part of the message
+    public function test_hex_prefix_should_not_change_signature() {
+        foreach (["secp256k1", "p256"] as $name) {
+            $ec = new EC($name);
+            $key = $ec->keyFromPrivate(self::PRIV);
+            $hash = hash("sha256", "prefix");
+            $this->assertEquals($key->sign($hash)->toDER("hex"), $key->sign("0x" . $hash)->toDER("hex"));
+            $this->assertTrue($key->verify($hash, $key->sign("0x" . $hash)));
+            $this->assertTrue($key->verify("0x" . $hash, $key->sign($hash)));
+        }
+    }
+
+    public function test_hex_prefix_should_not_change_signature_of_long_hash() {
+        $ec = new EC("p256");
+        $key = $ec->keyFromPrivate(self::PRIV);
+        $digest = "00" . str_repeat("a5", 63);
+        $this->assertEquals($key->sign($digest)->toDER("hex"), $key->sign("0x" . $digest)->toDER("hex"));
+        $this->assertTrue($key->verify(substr($digest, 0, 64), $key->sign("0x" . $digest)));
+    }
 }

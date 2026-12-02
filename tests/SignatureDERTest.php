@@ -110,4 +110,25 @@ class SignatureDERTest extends \PHPUnit\Framework\TestCase {
         $this->assertEquals("3081", substr($der, 0, 4));
         $this->assertTrue($key->verify($hash, $der));
     }
+
+    // 0x81 is the only valid first octet of a one-octet long form length,
+    // the other values of its high bits must not be ignored
+    public function nonDERLengthOctet() {
+        return [ ["91"], ["a1"], ["c1"], ["f1"] ];
+    }
+
+    /**
+     * @dataProvider nonDERLengthOctet
+     */
+    public function test_length_octet_with_extra_bits_should_be_rejected($octet) {
+        $ec = new EC("p521");
+        $key = $ec->genKeyPair([ "entropy" => range(1, 66) ]);
+        $hash = hash("sha512", "long form");
+        $der = $key->sign($hash)->toDER("hex");
+        $this->assertEquals("3081", substr($der, 0, 4));
+
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage("Unknown signature format");
+        new Signature("30" . $octet . substr($der, 4), "hex");
+    }
 }

@@ -47,7 +47,8 @@ class Signature
         if( !($initial & 0x80) )
             return $initial;
 
-        $octetLen = $initial & 0xf;
+        // Low 7 bits only: any other value of the high bits is not DER
+        $octetLen = $initial & 0x7f;
         // Indefinite length or overflow
         if( $octetLen === 0 || $octetLen > 4 )
             return false;

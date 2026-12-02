@@ -97,8 +97,10 @@ class EC
     // null for a BN (its own length is used)
     private static function _msgBitLength($msg)
     {
+        // The sign and the "0x" prefix are accepted by BN but are not
+        // part of the message, so they must not count towards its length
         if( is_string($msg) )
-            return ((strlen($msg) + 1) >> 1) * 8;
+            return ((strlen(preg_replace('/^-?(0x)?/i', '', $msg)) + 1) >> 1) * 8;
         if( is_array($msg) )
             return count($msg) * 8;
         return null;

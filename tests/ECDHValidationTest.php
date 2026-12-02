@@ -22,6 +22,7 @@ class ECDHValidationTest extends \PHPUnit\Framework\TestCase {
         $this->assertFalse($badKey->validate()["result"]);
 
         $this->expectException(\Exception::class);
+        $this->expectExceptionMessage("public point not validated");
         $s1->derive($badKey->getPublic());
     }
 
@@ -34,6 +35,7 @@ class ECDHValidationTest extends \PHPUnit\Framework\TestCase {
         $badKey = $ecdh->keyFromPublic([ "x" => "01", "y" => "01" ]);
 
         $this->expectException(\Exception::class);
+        $this->expectExceptionMessage("public point not validated");
         $s1->derive($badKey->getPublic());
     }
 
@@ -42,5 +44,22 @@ class ECDHValidationTest extends \PHPUnit\Framework\TestCase {
         $key = $ecdh->genKeyPair();
         $this->assertTrue($key->getPublic()->validate());
         $this->assertTrue($key->validate()["result"]);
+    }
+
+    // x = 5: x^3 + A*x^2 + x is not a quadratic residue, so no point has it
+    public function test_curve25519_point_not_on_curve_should_not_validate() {
+        $ecdh = new \Elliptic\EC('curve25519');
+        $point = $ecdh->curve->decodePoint([5], false);
+        $this->assertFalse($point->validate());
+    }
+
+    public function test_derive_should_reject_curve25519_point_not_on_curve() {
+        $ecdh = new \Elliptic\EC('curve25519');
+        $s1 = $ecdh->genKeyPair();
+        $point = $ecdh->curve->decodePoint([5], false);
+
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage("public point not validated");
+        $s1->derive($point);
     }
 }
