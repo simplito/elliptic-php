@@ -28,7 +28,13 @@ class MontCurve extends BaseCurve
         $x = $point->normalize()->x;
         $x2 = $x->redSqr();
         $rhs = $x2->redMul($x)->redAdd($x2->redMul($this->a))->redAdd($x);
-        $y = $rhs->redSqr();
+        // redSqrt throws when rhs is not a quadratic residue, which
+        // means that there is no point with such x on the curve
+        try {
+            $y = $rhs->redSqrt();
+        } catch (\Exception $e) {
+            return false;
+        }
 
         return $y->redSqr()->cmp($rhs) ===0;
     }

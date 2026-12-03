@@ -119,6 +119,9 @@ class KeyPair
 
     //ECDH
     public function derive($pub) {
+        // Refuse points that are not on the curve (invalid-curve attack)
+        if( !$pub->validate() )
+            throw new \Exception("public point not validated");
         return $pub->mul($this->priv)->getX();
     }
 

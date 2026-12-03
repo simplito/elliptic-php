@@ -52,7 +52,15 @@ class EdDSA {
      */
     public function verify($message, $sig, $pub) {
         $message = Utils::parseBytes($message);
+        // Encoded signature must be exactly R || S (RFC 8032 5.1.7)
+        if (is_string($sig))
+            $sig = Utils::parseBytes($sig);
+        if (is_array($sig) && !isset($sig["R"]) && count($sig) !== 2 * $this->encodingLength)
+            return false;
         $sig = $this->makeSignature($sig);
+        // S must be in range [0, n)
+        if ($sig->S()->isNeg() || $sig->S()->cmp($this->curve->n) >= 0)
+            return false;
         $key = $this->keyFromPublic($pub);
         $h = $this->hashInt($sig->Rencoded(), $key->pubBytes(), $message);
         $SG = $this->g->mul($sig->S());
